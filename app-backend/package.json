@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@emailjs/browser": "^3.11.0",
+    "@sanity/client": "^8.17.0",
     "@typegoose/typegoose": "^11.4.0",
     "app-backend": "file:",
     "bcryptjs": "^2.4.3",

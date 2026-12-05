@@ -64,6 +64,12 @@ export default {
             name: 'language',
             title: 'Language',
             type: 'string'
+        },
+        {
+            name: 'stock',
+            title: 'Stock',
+            type: 'reference',
+            to: [{ type: 'productStock' }]
         }
     ],
 }

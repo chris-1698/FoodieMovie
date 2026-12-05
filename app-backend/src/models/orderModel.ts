@@ -22,6 +22,8 @@ class Item {
   public price!: number;
   @prop({ ref: 'CartItem' })
   public cartItem?: Ref<CartItem>;
+  @prop()
+  public product?: string;
 }
 
 class PaymentResult {
@@ -112,5 +114,5 @@ interface OrderModel<T extends Document> extends PaginateModel<T> {}
 // https://stackoverflow.com/questions/42859759/error-calling-paginate-after-import-schema-within-plugin
 export const OrderModel: OrderModel<IOrder> = model<IOrder>(
   'Order',
-  OrderSchema
+  OrderSchema,
 ) as OrderModel<IOrder>;

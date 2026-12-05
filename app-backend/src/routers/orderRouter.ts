@@ -6,6 +6,12 @@ import asyncHandler from 'express-async-handler';
 import { OrderModel } from '../models/orderModel';
 import { CartItem } from '../types/CartItem';
 import { isAuth, isAuthAsEmployee } from '../utils/utils';
+import {
+  reserveStock,
+  releaseStock,
+  StockError,
+  InvalidOrderItemsError,
+} from '../utils/stock';
 export const orderRouter = express.Router();
 
 //Pick up code generator
@@ -38,11 +44,33 @@ orderRouter.post(
   '/',
   isAuth,
   asyncHandler(async (req: Request, res: Response) => {
-    if (req.body.orderItems.length === 0) {
+    const orderItems: CartItem[] = req.body.orderItems;
+    if (!Array.isArray(orderItems) || orderItems.length === 0) {
       res.status(400).json({ message: 'Cart is empty' });
-    } else {
+      return;
+    }
+
+    // 1. Reservar stock en Sanity (transaccional: o se descuenta todo o nada)
+    try {
+      await reserveStock(orderItems);
+    } catch (err) {
+      if (err instanceof StockError) {
+        res
+          .status(409)
+          .json({ message: 'Insufficient stock', items: err.details });
+        return;
+      }
+      if (err instanceof InvalidOrderItemsError) {
+        res.status(400).json({ message: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    // 2. Crear el pedido. Si falla, devolver el stock que acabamos de reservar.
+    try {
       const createdOrder = await OrderModel.create({
-        orderItems: req.body.orderItems.map((x: CartItem) => ({
+        orderItems: orderItems.map((x: CartItem) => ({
           ...x,
           product: x._id,
         })),
@@ -63,6 +91,11 @@ orderRouter.post(
         user: req.user._id,
       });
       res.status(201).json({ message: 'Order created', order: createdOrder });
+    } catch (err) {
+      await releaseStock(orderItems).catch((rollbackErr) =>
+        console.error('Stock rollback failed:', rollbackErr),
+      );
+      throw err;
     }
   }),
 );
@@ -250,17 +283,49 @@ orderRouter.put(
   isAuth,
   asyncHandler(async (req: Request, res: Response) => {
     const order = await OrderModel.findById(req.body.id);
-    if (order) {
-      if (order!.isCancelled)
-        res.status(412).send({ message: 'Order already cancelled!' });
-      order.isCancelled = true;
-      const cancelledOrder = await order.save();
-      res.send({
-        order: cancelledOrder,
-        message: 'Order cancelled successfully',
-      });
-    } else {
+    if (!order) {
       res.status(404).send({ message: 'Order not found' });
+      return;
     }
+    if (order.isCancelled) {
+      res.status(412).send({ message: 'Order already cancelled!' });
+      return;
+    }
+    if (order.isDelivered) {
+      // Un pedido entregado ya salió del local: no se cancela ni se repone stock
+      res.status(412).send({ message: 'Order already delivered!' });
+      return;
+    }
+
+    // Cancelación atómica: solo UNA petición puede pasar de "no cancelado" a
+    // "cancelado". Quien gana la carrera es el único que devuelve el stock,
+    // así un doble clic o un reintento nunca lo repone dos veces.
+    const cancelledOrder = await OrderModel.findOneAndUpdate(
+      { _id: order._id, isCancelled: { $ne: true }, isDelivered: false },
+      { $set: { isCancelled: true } },
+      { new: true },
+    );
+    if (!cancelledOrder) {
+      res
+        .status(412)
+        .send({ message: 'Order already cancelled or delivered!' });
+      return;
+    }
+
+    try {
+      await releaseStock(cancelledOrder.orderItems);
+    } catch (err) {
+      // Si no se pudo devolver el stock, deshacer la cancelación para poder reintentar
+      await OrderModel.updateOne(
+        { _id: order._id },
+        { $set: { isCancelled: false } },
+      );
+      throw err;
+    }
+
+    res.send({
+      order: cancelledOrder,
+      message: 'Order cancelled successfully',
+    });
   }),
 );

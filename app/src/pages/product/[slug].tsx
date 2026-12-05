@@ -146,8 +146,9 @@ export default function ProductInfo({
     const fetchData = async () => {
       try {
         const product = await client.fetch(
-          `*[_type == "product" && slug.current == "` + slug + `"][0]`
-        ).then();
+          `*[_type == "product" && slug.current == $slug][0]{ ..., "countInStock": stock->countInStock }`,
+          { slug }
+        );
         setProductState({ ...productState, product, loading: false });
       } catch (err) {
         setProductState({ ...productState, error: getError(err as ApiError), loading: false });
