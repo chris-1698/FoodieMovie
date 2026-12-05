@@ -11,7 +11,6 @@ import {
   Snackbar,
   IconButton,
   Link,
-  Grid
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { urlForThumbnail } from '../utils/image';
@@ -66,7 +65,7 @@ export default function DashboardProduct({ product }) {
     <React.Fragment>
       <IconButton
         size="small"
-        aria-aria-label="close"
+        aria-label="close"
         color="inherit"
         onClick={handleCloseSnackBar}
       >
@@ -92,25 +91,45 @@ export default function DashboardProduct({ product }) {
             image={urlForThumbnail(product.image)}
             title={product.name}
           ></CardMedia>
-          <CardContent>
-            <Typography>{product.name}</Typography>
-            <Typography>
-              <Rating value={product.rating} readOnly precision={0.5}></Rating> (
-              {product.numReviews} {t('dashboard.reviews')})
+          <CardContent
+            sx={{
+              p: { xs: 1, sm: 2 },
+              '&:last-child': { pb: { xs: 1, sm: 2 } },
+            }}
+          >
+            <Typography sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+              {product.name}
+            </Typography>
+            <Typography sx={{ fontSize: { xs: '0.75rem', sm: '1rem' } }}>
+              <Rating
+                value={product.rating}
+                readOnly
+                precision={0.5}
+                sx={{ fontSize: { xs: '1rem', sm: '1.5rem' } }}
+              />{' '}
+              ({product.numReviews} {t('dashboard.reviews')})
             </Typography>
           </CardContent>
         </CardActionArea>
       </Link>
-      <CardActions sx={{ justifyContent: 'space-between', padding: '0 1rem' }}>
-        {/* <Grid className='prueba-class' sx={{ justifyContent: 'space-between', display: 'flex', width: '100%', padding: '0 0.5rem' }}> */}
-        <Typography variant='h2' fontSize='large'>
+      <CardActions
+        disableSpacing
+        sx={{
+          flexDirection: { xs: 'column', sm: 'row' },
+          alignItems: { xs: 'stretch', sm: 'center' },
+          justifyContent: 'space-between',
+          gap: 1,
+          p: { xs: 1, sm: '0 1rem' },
+        }}
+      >
+        <Typography variant='h2' sx={{ fontSize: { xs: '1rem', sm: 'large' } }}>
           {product.price} {t('currency')}
         </Typography>
 
         {/* If there's no stock for the product, disable "add to cart" button */}
         <Button
           size='small'
-
+          sx={{ width: { xs: '100%', sm: 'auto' } }}
           disabled={product.countInStock === 0}
           color={product.countInStock > 0 ? 'primary' : undefined}
           variant='contained'
@@ -125,7 +144,6 @@ export default function DashboardProduct({ product }) {
             t('dashboard.addCart')
           }
         </Button>
-        {/* </Grid> */}
         <Snackbar
           open={openSnackBar}
           autoHideDuration={6000}

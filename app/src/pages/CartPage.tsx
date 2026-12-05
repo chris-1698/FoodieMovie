@@ -23,6 +23,8 @@ import {
   TableHead,
   TableRow,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import { urlForCart } from '../utils/image';
 import useTitle from '../hooks/useTitle';
@@ -39,6 +41,10 @@ export default function CartPage({
   useTitle(title + subtitle);
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const theme = useTheme();
+  // Menos de 600px: móvil. Se muestra una lista de cards en lugar de la tabla.
+  // noSsr evita que al cargar se vea un instante la tabla en móvil.
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const {
     state: {
       cart: { cartItems },
@@ -66,6 +72,36 @@ export default function CartPage({
     dispatch({ type: 'CART_REMOVE_ITEM', payload: item });
   };
 
+  // Props comunes de los enlaces al detalle del producto (tabla y cards)
+  const productLinkProps = (item: CartItem) => ({
+    href: `/products/${item.slug}`,
+    onClick: () => {
+      localStorage.setItem('product-slug', item.slug);
+    },
+    onAuxClick: () => {
+      localStorage.setItem('product-slug', item.slug);
+    },
+  });
+
+  // Controles de cantidad (se reutilizan en tabla y cards)
+  const renderQuantityControls = (item: CartItem) => (
+    <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      <IconButton
+        onClick={() => updateCartItemsHandler(item, item.quantity - 1)}
+        disabled={item.quantity === 1}
+      >
+        <RemoveCircleOutlineIcon />
+      </IconButton>
+      <span>{item.quantity}</span>
+      <IconButton
+        onClick={() => updateCartItemsHandler(item, item.quantity + 1)}
+        disabled={item.quantity === item.countInStock}
+      >
+        <AddCircleOutlineIcon />
+      </IconButton>
+    </Box>
+  );
+
   return (
     <div>
       <Layout title="carrito" description="a">
@@ -74,137 +110,166 @@ export default function CartPage({
           {t('cart.cart')}
         </Typography>
         {cartItems.length === 0 ? (
-          <Box display={'flex'}
+          <Box
+            display={'flex'}
             justifyContent={'center'}
             alignItems={'center'}
-            flex={1}>
+            flex={1}
+          >
             <EmptyState
               title={t('cart.emptyCart')}
               subtitle={t('cart.productLink')}
               hasSubtitleLink
-              hrefSubtitle='/products' />
-            {/* <Typography>
-              {t('cart.emptyCart')}{' '}
-              <Link href="/products">{t('cart.productLink')}</Link>
-            </Typography> */}
+              hrefSubtitle="/products"
+            />
           </Box>
         ) : (
           <Grid container spacing={2}>
             <Grid item md={9} xs={12}>
-              <TableContainer>
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>
-                        <Typography sx={{ fontWeight: 'bold' }}>
-                          {t('cart.image')}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography
-                          sx={{ fontWeight: 'bold', paddingLeft: '15px' }}
-                        >
-                          {t('cart.name')}
-                        </Typography>
-                      </TableCell>
-                      <TableCell sx={{ paddingLeft: '35px' }}>
-                        <Typography sx={{ fontWeight: 'bold' }}>
-                          {t('cart.quantity')}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography sx={{ fontWeight: 'bold' }}>
-                          {t('cart.price')}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography sx={{ fontWeight: 'bold' }}>
-                          {t('cart.delete')}
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {cartItems.map((item) => (
-                      <TableRow
-                        key={item.slug.current}
-                        className="align-items-center"
-                      >
-                        <TableCell>
-                          <Link
-                            href={`/products/${item.slug}`}
-                            onClick={() => {
-                              localStorage.setItem('product-slug', item.slug)
+              {isMobile ? (
+                // MÓVIL: una card por producto
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {cartItems.map((item) => (
+                    <Card key={item._id} sx={{ p: 1.5 }}>
+                      <Box sx={{ display: 'flex', gap: 1.5 }}>
+                        <Link {...productLinkProps(item)} sx={{ flexShrink: 0 }}>
+                          <CardMedia
+                            component="img"
+                            image={urlForCart(item.image)}
+                            alt={item.name}
+                            sx={{
+                              width: 80,
+                              height: 80,
+                              objectFit: 'contain',
+                              borderRadius: 1,
                             }}
-                            onAuxClick={() => {
-                              localStorage.setItem('product-slug', item.slug);
+                          />
+                        </Link>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'flex-start',
+                              gap: 1,
                             }}
                           >
-                            <CardMedia
-                              component="img"
-                              image={urlForCart(item.image)}
-                              width={50}
-                              height={50}
-                              alt={item.name}
-                            ></CardMedia>
-                          </Link>
+                            <Link {...productLinkProps(item)}>
+                              <Typography>{item.name}</Typography>
+                            </Link>
+                            <IconButton
+                              size="small"
+                              color="secondary"
+                              aria-label={t('cart.delete')}
+                              onClick={() => removeItemHandler(item)}
+                              sx={{ mt: -0.5, mr: -0.5 }}
+                            >
+                              <DeleteIcon color="primary" fontSize="small" />
+                            </IconButton>
+                          </Box>
+                          <Typography sx={{ fontWeight: 'bold', mt: 0.5 }}>
+                            {item.price}€
+                          </Typography>
+                          <Box sx={{ ml: -1, mt: 0.5 }}>
+                            {renderQuantityControls(item)}
+                          </Box>
+                        </Box>
+                      </Box>
+                    </Card>
+                  ))}
+                </Box>
+              ) : (
+                // TABLET Y ESCRITORIO: tabla (más compacta en tablet)
+                <TableContainer>
+                  <Table
+                    sx={{
+                      '& .MuiTableCell-root': { px: { sm: 1, md: 2 } },
+                    }}
+                  >
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>
+                          <Typography sx={{ fontWeight: 'bold' }}>
+                            {t('cart.image')}
+                          </Typography>
                         </TableCell>
                         <TableCell>
-                          <Link href={`/products/${item.slug}`}
-                            onClick={() => {
-                              localStorage.setItem('product-slug', item.slug)
-                            }}
-                            onAuxClick={() => {
-                              localStorage.setItem('product-slug', item.slug);
-                            }}>
-                            <Typography>{item.name}</Typography>
-                          </Link>
-                        </TableCell>
-                        <TableCell>
-                          <IconButton
-                            onClick={() =>
-                              updateCartItemsHandler(item, item.quantity - 1)
-                            }
-                            disabled={item.quantity === 1}
+                          <Typography
+                            sx={{ fontWeight: 'bold', pl: { md: '15px' } }}
                           >
-                            <RemoveCircleOutlineIcon />
-                          </IconButton>{' '}
-                          <span>{item.quantity}</span>{' '}
-                          <IconButton
-                            onClick={() =>
-                              updateCartItemsHandler(item, item.quantity + 1)
-                            }
-                            // 3:13:14
-                            disabled={item.quantity === item.countInStock}
-                          >
-                            <AddCircleOutlineIcon />
-                          </IconButton>
+                            {t('cart.name')}
+                          </Typography>
                         </TableCell>
                         <TableCell>
-                          <Typography>{item.price}€</Typography>
+                          <Typography
+                            sx={{ fontWeight: 'bold', pl: { md: '35px' } }}
+                          >
+                            {t('cart.quantity')}
+                          </Typography>
                         </TableCell>
                         <TableCell>
-                          <IconButton
-                            color="secondary"
-                            onClick={() => removeItemHandler(item)}
-                          >
-                            <DeleteIcon color="primary"></DeleteIcon>
-                          </IconButton>
+                          <Typography sx={{ fontWeight: 'bold' }}>
+                            {t('cart.price')}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Typography sx={{ fontWeight: 'bold' }}>
+                            {t('cart.delete')}
+                          </Typography>
                         </TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                    </TableHead>
+                    <TableBody>
+                      {cartItems.map((item) => (
+                        <TableRow key={item._id} className="align-items-center">
+                          <TableCell>
+                            <Link {...productLinkProps(item)}>
+                              <CardMedia
+                                component="img"
+                                image={urlForCart(item.image)}
+                                alt={item.name}
+                                sx={{
+                                  width: 80,
+                                  height: 80,
+                                  objectFit: 'contain',
+                                }}
+                              />
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            <Link {...productLinkProps(item)}>
+                              <Typography>{item.name}</Typography>
+                            </Link>
+                          </TableCell>
+                          <TableCell>{renderQuantityControls(item)}</TableCell>
+                          <TableCell>
+                            <Typography>{item.price}€</Typography>
+                          </TableCell>
+                          <TableCell>
+                            <IconButton
+                              color="secondary"
+                              onClick={() => removeItemHandler(item)}
+                            >
+                              <DeleteIcon color="primary"></DeleteIcon>
+                            </IconButton>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
             </Grid>
             <Grid item md={3} xs={12}>
               <Card>
                 <List>
                   <ListItem>
-                    <Typography variant="h2" align="center">
-                      {t('cart.subtotal')} ({cartItems.reduce((a, c) => a + c.quantity, 0)}{' '}
+                    <Typography variant="h2" align="center" sx={{ width: '100%' }}>
+                      {t('cart.subtotal')} (
+                      {cartItems.reduce((a, c) => a + c.quantity, 0)}{' '}
                       {t('cart.items')}):{' '}
-                      {cartItems.reduce((a, c) => a + c.quantity * c.price, 0)}{t('currency')}{' '}
+                      {cartItems.reduce((a, c) => a + c.quantity * c.price, 0)}
+                      {t('currency')}{' '}
                     </Typography>
                   </ListItem>
                   <ListItem>
